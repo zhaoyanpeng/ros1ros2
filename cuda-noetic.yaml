@@ -1,0 +1,29 @@
+services:
+  noetic:
+    container_name: noetic
+    image: noetic:latest
+    build:
+      context: .
+      dockerfile: cuda-noetic
+      args:
+        USER: ${USER} 
+        ROS_STUDENT_IP: ${ROS_STUDENT_IP}
+    runtime: nvidia
+    privileged: true
+    network_mode: host
+    volumes:
+      # X11 socket
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # Xauthority (recommended)
+      - ${XAUTHORITY:-$HOME/.Xauthority}:/home/${USER}/.Xauthority:rw
+      # Customization (local -> container)
+      - /home/${USER}/bin:/home/${USER}/bin
+      - /home/${USER}/code:/home/${USER}/code
+      - /home/${USER}/data:/home/${USER}/data
+      - /home/${USER}/model:/home/${USER}/model
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+    # Docker run -i
+    command: /bin/bash
+    stdin_open: true
+    tty: true

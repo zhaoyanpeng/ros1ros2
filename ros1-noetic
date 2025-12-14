@@ -1,0 +1,50 @@
+FROM humble:latest 
+
+# Add source for noetic and hddtemp 
+
+RUN wget https://gist.githubusercontent.com/Meltwin/0317ae7481c94da7fd66c3eea8d40740/raw/04f6404249b0430523671410891815e63eadb2fe/base.yaml -O /etc/ros/rosdep/sources.list.d/base.yaml
+ADD rosdepsource /root/bin/rosdepsource
+RUN ls -lh ~/bin && chmod +x ~/bin/rosdepsource && bash ~/bin/rosdepsource
+
+RUN wget https://old-releases.ubuntu.com/ubuntu/pool/universe/h/hddtemp/hddtemp_0.3-beta15-54_arm64.deb -O /tmp/hddtemp.deb
+RUN dpkg -i /tmp/hddtemp.deb && rm -rf /tmp/hddtemp.deb
+
+RUN apt update && apt install -y \
+    python3-rosdep \
+    python3-rosinstall-generator \
+    python3-vcstools python3-vcstool && rm -rf /var/lib/apt/lists/*
+
+# Get ROS 1 code
+
+RUN mkdir -p ~/bin/ros1_noetic/src && cd ~/bin/ros1_noetic && pwd && ls -lh \ 
+    && rosinstall_generator desktop_full --rosdistro noetic --deps --tar > noetic-desktop-full.rosinstall \
+    && vcs import --input noetic-desktop-full.rosinstall src
+
+# Install dependencies using rosdep
+
+## see https://classic.gazebosim.org/tutorials?tut=install_ubuntu
+RUN add-apt-repository ppa:openrobotics/gazebo11-non-amd64 && apt update && apt install -y \
+    gazebo && rm -rf /var/lib/apt/lists/*
+
+RUN apt upgrade && apt update && rosdep update
+
+RUN cd ~/bin/ros1_noetic && pwd && ls -lh && apt update \
+    && rosdep install --from-paths src --ignore-packages-from-source --rosdistro noetic -y --os=ubuntu:jammy
+
+# Build the code in the workspace
+
+RUN cd ~/bin/ros1_noetic && pwd && ls -lh \
+    && wget https://raw.githubusercontent.com/ros/rosconsole/9f930c007dd40aa7ede771b8859b529e024d7bfb/src/rosconsole/impl/rosconsole_log4cxx.cpp -O src/rosconsole/src/rosconsole/impl/rosconsole_log4cxx.cpp \
+    && wget https://raw.githubusercontent.com/ros/rosconsole/9f930c007dd40aa7ede771b8859b529e024d7bfb/test/thread_test.cpp -O src/rosconsole/test/thread_test.cpp \
+    && wget https://raw.githubusercontent.com/ros/rosconsole/9f930c007dd40aa7ede771b8859b529e024d7bfb/test/utest.cpp -O src/rosconsole/test/utest.cpp
+
+ADD rosharemutex /root/bin/rosdepsource
+RUN ls -lh ~/bin && chmod +x ~/bin/rosdepsource && bash ~/bin/rosdepsource
+
+RUN cd ~/bin/ros1_noetic && pwd && ls -lh && apt update \
+    && ./src/catkin/bin/catkin_make_isolated -DCMAKE_BUILD_TYPE=Release 
+
+
+ENTRYPOINT []
+
+# docker build -t humble/noetic:latest -f ros1-noetic --progress=plain .

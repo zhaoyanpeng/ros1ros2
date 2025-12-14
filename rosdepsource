@@ -1,0 +1,25 @@
+#!/bin/bash
+
+file=/etc/ros/rosdep/sources.list.d/20-default.list
+if [ ! -f $file ]; then
+    echo "$file not found; please run 'rosdep init'."
+fi
+
+found=0
+content=""
+newline="yaml file:///etc/ros/rosdep/sources.list.d/base.yaml"
+while IFS= read -r line; do
+    line=$(echo $line | xargs)
+    if [[ $line == $newline ]]; then
+        found=1
+    elif [[ $line == *base.yaml ]]; then
+        line=$newline
+    fi
+    content="$content$line\n"
+done < $file
+
+if [[ $found -eq 1 ]]; then
+    echo -e "$content"
+else
+    echo -e "$content" > $file
+fi

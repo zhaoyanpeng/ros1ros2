@@ -1,0 +1,29 @@
+#!/bin/bash
+
+file=/usr/include/log4cxx/boost-std-configuration.h
+if [ ! -f $file ]; then
+    echo "$file not found; please run 'rosdep init'."
+fi
+
+found=0
+content=""
+newline1="#define STD_SHARED_MUTEX_FOUND 0"
+newline2="#define Boost_SHARED_MUTEX_FOUND 1"
+while IFS= read -r line; do
+    asis=$line
+    line=$(echo $line | xargs)
+    if [[ $line == $newline1 || $line == $newline2 ]]; then
+        found=1
+    elif [[ $line == "#define STD_SHARED_MUTEX_FOUND"* ]]; then
+        asis="#define STD_SHARED_MUTEX_FOUND 0"
+    elif [[ $line == "#define Boost_SHARED_MUTEX_FOUND"* ]]; then
+        asis="#define Boost_SHARED_MUTEX_FOUND 1"
+    fi
+    content="$content$asis\n"
+done < $file
+
+if [[ $found -eq 1 ]]; then
+    echo -e "$content"
+else
+    echo -e "$content" > $file
+fi

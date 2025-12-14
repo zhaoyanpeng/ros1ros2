@@ -1,0 +1,88 @@
+FROM nvidia/cuda:12.8.1-cudnn-devel-ubuntu20.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Set locale
+
+RUN locale  # check for UTF-8
+
+RUN apt update && apt install locales
+RUN locale-gen en_US en_US.UTF-8
+RUN update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+ENV LANG=en_US.UTF-8
+
+RUN locale  # verify settings
+
+# Add the ROS 1 apt repository; see https://wiki.ros.org/noetic/Installation/Ubuntu
+
+RUN apt update && apt install -y \
+    software-properties-common; \
+    add-apt-repository universe; \
+    apt update; \
+    apt install -y curl && rm -rf /var/lib/apt/lists/*
+
+RUN sh -c 'echo "deb http://packages.ros.org/ros/ubuntu $(lsb_release -sc) main" > /etc/apt/sources.list.d/ros-latest.list'; \
+    curl -s https://raw.githubusercontent.com/ros/rosdistro/master/ros.asc | apt-key add -
+
+## Additional latest X11 / mesa GL \ dependencies required to build rviz \ additional development tools
+
+RUN apt update && apt install -y \
+    mesa-utils \
+    libqt5core5a libqt5dbus5 libqt5gui5 \ 
+    build-essential git screen tree ssh vim sudo ssh wget && rm -rf /var/lib/apt/lists/*
+
+## Dependencies for building packages
+
+RUN apt update && apt install -y \
+    python3-rosdep \
+    python3-rosinstall \
+    python3-rosinstall-generator \
+    python3-wstool \ 
+    python3-vcstools && rm -rf /var/lib/apt/lists/*
+
+# Install ros packages --no-install-recommends \
+
+## Have to install them separately, or errors appear
+RUN apt update && apt install -y \
+    libfprint-2-2 fprintd libpam-fprintd \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN apt update && apt install -y \
+    ros-noetic-desktop-full=1.5.0-1* \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install essentials
+
+RUN apt update && apt install -y \
+    bridge-utils iproute2 iputils-ping net-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+# Environment Setup
+
+ARG UID=1000
+ARG GID=1000
+ARG USER=noetic
+ARG HOME=/home/${USER}
+ARG ROS_STUDENT_IP
+
+# GPU: nvidia-container-runtime; http://wiki.ros.org/docker/Tutorials/Hardware%20Acceleration (with nvidia-docker2)
+ENV NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+ENV NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:+$NVIDIA_DRIVER_CAPABILITIES,}graphics
+
+RUN groupadd -r -f -g ${GID} ${USER} && useradd -o -r -l -u ${UID} -g ${GID} -ms /bin/bash ${USER}
+RUN usermod -aG sudo ${USER}
+RUN echo "${USER} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/${USER} && chmod 0440 /etc/sudoers.d/${USER} # sudo -i
+
+USER "${USER}"
+
+RUN echo 'force_color_prompt=yes''\n'"$(cat ${HOME}/.bashrc)"'\n''source /opt/ros/noetic/setup.bash' > ${HOME}/.bashrc
+RUN echo 'export ROS_IP=$(hostname -I | head -n1 | awk '\''{print $1}'\'')' >> ${HOME}/.bashrc
+RUN echo 'export ROS_HOSTNAME=$ROS_IP''\n''export ROS_STUDENT_IP='${ROS_STUDENT_IP}'\n''export ROS_MASTER_URI=http://'$ROS_STUDENT_IP':11311''\n' >> ${HOME}/.bashrc
+
+COPY .vimrc ${HOME}/.vimrc
+
+WORKDIR ${HOME}
+
+ENTRYPOINT []
+
+# docker build -t noetic:latest -f cuda-noetic --progress=plain .

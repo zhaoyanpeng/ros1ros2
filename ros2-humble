@@ -1,0 +1,71 @@
+FROM nvidia/cuda:12.8.1-cudnn-devel-ubuntu22.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Set locale
+
+RUN locale  # check for UTF-8
+
+RUN apt update && apt install locales
+RUN locale-gen en_US en_US.UTF-8
+RUN update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+ENV LANG=en_US.UTF-8
+
+RUN locale  # verify settings
+
+# Add the ROS 2 apt repository
+
+RUN apt-get update; \
+    apt-get -y install software-properties-common; \
+    add-apt-repository universe; \
+    apt update; \
+    apt install curl -y; \
+    rm -rf /var/lib/apt/lists/*
+
+RUN export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}') \
+    && echo ROS_APT_SOURCE_VERSION=$ROS_APT_SOURCE_VERSION \ 
+    && curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo ${UBUNTU_CODENAME:-${VERSION_CODENAME}})_all.deb"
+RUN dpkg -i /tmp/ros2-apt-source.deb && rm -rf /tmp/ros2-apt-source.deb
+
+# Install development tools and ROS tools
+
+RUN apt update && apt install -y \
+  python3-flake8-docstrings \
+  python3-pip \
+  python3-pytest-cov \
+  ros-dev-tools && rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update && apt-get install -y \
+   python3-flake8-blind-except \
+   python3-flake8-builtins \
+   python3-flake8-class-newline \
+   python3-flake8-comprehensions \
+   python3-flake8-deprecated \
+   python3-flake8-import-order \
+   python3-flake8-quotes \
+   python3-pytest-repeat \
+   python3-pytest-rerunfailures && rm -rf /var/lib/apt/lists/*
+
+## latest X11 / mesa GL \ dependencies required to build rviz \ additional development tools
+RUN apt update && apt install -y \
+    mesa-utils \
+    libqt5core5a libqt5dbus5 libqt5gui5 \ 
+    build-essential git screen tree ssh vim wget && rm -rf /var/lib/apt/lists/*
+
+# Get ROS 2 code
+
+RUN mkdir -p ~/bin/ros2_humble/src && cd ~/bin/ros2_humble && pwd && ls -lh && vcs import --input https://raw.githubusercontent.com/ros2/ros2/humble/ros2.repos src
+
+# Install dependencies using rosdep
+
+RUN apt upgrade && apt update && rosdep init && rosdep update
+RUN cd ~/bin/ros2_humble && pwd && ls -lh && apt update && rosdep install --from-paths src --ignore-src -y --rosdistro humble --os=ubuntu:jammy
+
+# Build the code in the workspace
+
+RUN cd ~/bin/ros2_humble && pwd && ls -lh && apt update && colcon build --symlink-install
+
+
+ENTRYPOINT []
+
+# docker build -t humble:latest -f ros2-humble --progress=plain .
